@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas — Realm Dependency Cartographer for Gno.land</title>
+<meta name="description" content="Paste a Gno.land realm path. Atlas crawls its on-chain import graph, maps who imports whom, and shows the blast radius if a package changes. No wallet needed.">
+<link rel="stylesheet" href="assets/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='8' cy='16' r='4' fill='%232dd4bf'/%3E%3Ccircle cx='24' cy='7' r='3.5' fill='%23f5b942'/%3E%3Ccircle cx='24' cy='25' r='3.5' fill='%237bd3f7'/%3E%3Cpath d='M11 14 L21 8 M11 18 L21 24' stroke='%239aa7b5' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#">
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="16" r="4" fill="#2dd4bf"/><circle cx="24" cy="7" r="3.5" fill="#f5b942"/><circle cx="24" cy="25" r="3.5" fill="#7bd3f7"/><path d="M11 14 L21 8 M11 18 L21 24" stroke="#9aa7b5" stroke-width="2"/></svg>
+    <span>Atlas</span>
+  </a>
+  <nav>
+    <a href="#map">Map</a>
+    <a href="#how">How it works</a>
+    <a id="registry-link" href="#" target="_blank" rel="noopener">Registry realm</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="eyebrow">Realm Dependency Cartographer · Gno.land testnet (Onyx)</p>
+    <h1>See who imports whom,<br>before you change anything.</h1>
+    <p class="lede">On Gno.land, source code lives on-chain — so the import graph does too. Paste a realm path and Atlas crawls it live from the chain: every package it depends on, how big each one is, and the <strong>blast radius</strong> — everything that would feel it if a package changed. No wallet, no backend, one click.</p>
+  </section>
+
+  <section id="map" class="panel">
+    <label for="realm-path">Realm or package path</label>
+    <div class="row">
+      <input id="realm-path" type="text" spellcheck="false" autocomplete="off"
+             value="gno.land/r/gnoland/wugnot" placeholder="gno.land/r/…">
+      <button id="map-btn" class="primary">Map dependencies</button>
+    </div>
+    <div class="samples">
+      <span>Try:</span>
+      <button class="chip sample-path" data-path="gno.land/r/gnoland/wugnot">wugnot (wrapped GNOT)</button>
+      <button class="chip sample-path" data-path="gno.land/r/sys/users">sys/users registry</button>
+      <button class="chip sample-path" data-path="gno.land/r/gnoland/blog">gnoland blog</button>
+      <button class="chip sample-path" data-path="gno.land/r/sys/cla">sys/cla</button>
+    </div>
+    <div class="limits">
+      <label for="max-depth">Crawl depth
+        <select id="max-depth">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3" selected>3 (default)</option>
+          <option value="4">4</option>
+        </select>
+      </label>
+      <label for="max-nodes">Node limit
+        <select id="max-nodes">
+          <option value="30">30</option>
+          <option value="60" selected>60 (default)</option>
+          <option value="120">120</option>
+        </select>
+      </label>
+      <span class="hint">Source is fetched from the Onyx testnet RPC (<code>vm/qfile</code>) in your browser. Test files are excluded. Nothing is uploaded anywhere.</span>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="result" class="panel" hidden>
+    <h2 id="result-title">Dependency map</h2>
+    <div id="stats" class="stat-grid"></div>
+    <p id="truncation" class="banner" hidden></p>
+    <p id="cycles" class="banner warn" hidden></p>
+    <div class="legend">
+      <span><i class="dot realm"></i> realm</span>
+      <span><i class="dot package"></i> package</span>
+      <span><i class="dot frontier"></i> frontier (not fetched)</span>
+      <span><i class="dot error"></i> fetch error</span>
+      <span><i class="dot blast"></i> blast radius of selected</span>
+      <span class="muted">Columns = crawl depth from the seed. Click a node for detail.</span>
+    </div>
+    <div id="graph-wrap" class="graph-wrap"></div>
+
+    <div id="detail" class="detail" hidden></div>
+
+    <h3>Packages by blast radius</h3>
+    <div class="table-wrap">
+      <table id="node-table">
+        <thead><tr>
+          <th>Package</th><th>Kind</th><th>Depth</th><th>Files</th><th>Lines</th>
+          <th>Imports</th><th>Imported by</th><th>Blast radius</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="report-actions">
+      <button id="export-json" class="chip">Download JSON</button>
+      <button id="export-md" class="chip">Download Markdown</button>
+    </div>
+    <div class="anchor">
+      <h3>Anchor this snapshot on-chain</h3>
+      <p class="muted small">The hash below is the SHA-256 of the canonical, timestamp-free snapshot of this exact graph. Register it in Atlas's registry realm on Onyx so anyone can later verify what the map looked like. Run with gnokey:</p>
+      <pre id="anchor-cmd"></pre>
+      <button id="copy-anchor" class="chip">Copy command</button>
+      <p class="muted small" id="snapshot-hash"></p>
+    </div>
+  </section>
+
+  <section id="how" class="panel">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><strong>Crawl.</strong> Your browser queries the Onyx RPC (<code>vm/qfile</code>) for the seed package's file list, then each <code>.gno</code> file, and follows <code>gno.land/r/…</code> and <code>gno.land/p/…</code> imports breadth-first — depth ≤ 3 and ≤ 60 nodes by default. Limits are stated on every result; truncation is flagged, never silent.</li>
+      <li><strong>Parse.</strong> A dependency-free engine masks comments and string literals before reading import declarations, so an import mentioned in a comment or a string is never counted. Aliased, blank (<code>_</code>), and dot (<code>.</code>) imports are all understood.</li>
+      <li><strong>Measure.</strong> Per package: files, lines, bytes, imports in/out, depth, and blast radius — the transitive dependents inside the crawled graph. Import cycles are detected as strongly connected components.</li>
+      <li><strong>Anchor.</strong> The snapshot's SHA-256 hash can be registered in Atlas's own registry realm, building a public, verifiable history of ecosystem maps.</li>
+    </ol>
+    <p class="muted small">Honest limits: parsing is a careful lexical heuristic, not the Gno compiler; blast radius covers the crawled subgraph only, so under truncation it is a lower bound; the registry records hashes, it does not verify the crawl itself.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Atlas — built for the Gnome Tavern Hackathon. Static site, no backend, no tracking.</p>
+</footer>
+
+<script type="module" src="assets/app.js"></script>
+</body>
+</html>
