@@ -9,7 +9,7 @@ Built for the Gnome Tavern Hackathon by Gno.land (DoraHacks).
 **Live demo:** https://untunge.github.io/atlas/ — map a realm in one
 click, no wallet needed.
 
-**Source:** https://github.com/Untunge/untunge.github.io/tree/main/atlas
+**Source:** https://github.com/Untunge/atlas
 
 ## The problem
 
